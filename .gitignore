@@ -1,0 +1,9 @@
+*.log
+*.img
+*.tar
+*.tar.gz
+*.tar.xz
+*.tar.zst
+*.bak
+*.tmp
+.env
