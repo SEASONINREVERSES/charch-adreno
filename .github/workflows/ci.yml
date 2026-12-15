@@ -1,0 +1,66 @@
+name: charch-adreno CI (Static + Behavioral + Loopback Smoke)
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  verify-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install CI dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck e2fsprogs util-linux libarchive-tools
+
+      - name: Prepare CI log directory
+        run: mkdir -p ci_logs
+
+      - name: Gate 1 — Static Analysis, Embedded Heredoc Syntax, ShellCheck & Invariants
+        id: gate1
+        run: |
+          set -o pipefail
+          bash "$PWD/tests/test_static.sh" 2>&1 | tee ci_logs/gate1_static.log
+
+      - name: Gate 2 — Isolated Mock-PATH Behavioral & Regression Harness
+        id: gate2
+        run: |
+          set -o pipefail
+          bash "$PWD/tests/test_behavioral.sh" 2>&1 | tee ci_logs/gate2_behavioral.log
+
+      - name: Gate 3 — Real Linux ext4 Loopback, RO /proc & /sys, and 6_stop.sh Teardown Smoke Test
+        id: gate3
+        run: |
+          set -o pipefail
+          bash "$PWD/tests/test_chroot_smoke.sh" 2>&1 | tee ci_logs/gate3_smoke.log
+
+      - name: Publish CI Verification Summary
+        if: always()
+        run: |
+          {
+            echo "## charch-adreno Script Verification Summary"
+            echo ""
+            echo "| Gate | Scope | Outcome |"
+            echo "| :--- | :--- | :--- |"
+            echo "| Gate 1 | Static Analysis, Heredoc \`bash -n\`, ShellCheck & S23 Invariants | \`${{ steps.gate1.outcome }}\` |"
+            echo "| Gate 2 | Isolated Mock-PATH Behavioral & Regression Suite | \`${{ steps.gate2.outcome }}\` |"
+            echo "| Gate 3 | Live Linux ext4 Loopback + RO Bind + \`6_stop.sh\` Teardown | \`${{ steps.gate3.outcome }}\` |"
+            echo ""
+            echo "### Commit Metadata"
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+            echo "- **Ref:** \`${GITHUB_REF}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload CI verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: charch-adreno-ci-logs
+          if-no-files-found: ignore
+          path: ci_logs/

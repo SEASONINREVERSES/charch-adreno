@@ -5,16 +5,31 @@ Bare-metal Arch Linux ARM + KDE Plasma 6 chroot stack for Samsung Galaxy S23 Ult
 ## Architecture
 * **Persistent Image:** `/data/local/mld-native/arch-s23.img` (survives Termux reinstalls; relabeled via `chcon` to match Termux `app_data_file` SELinux context).
 * **Display & Audio:** Unprivileged Termux:X11 + PulseAudio TCP (`127.0.0.1`) via Privilege Inversion.
-* **GPU Acceleration:** Adreno 740 Turnip (`vulkan-freedreno` KGSL) + Zink (`MESA_VK_WSI_DEBUG=sw`) paired with repo Mesa (LLVM 23).
+* **GPU Acceleration:** Adreno 740 Turnip (`vulkan-freedreno` KGSL) + Zink (`MESA_VK_WSI_DEBUG=sw`) paired with repo Mesa (LLVM 23), with automatic `llvmpipe` fallback when `glxinfo -B` fails.
 * **Admin Vector:** Dual-Terminal root handoff (`3_arch_root.sh`) to bypass Samsung DEFEX `setuid` SIGKILLs.
+* **KernelSU & RKP Safety:** Read-only `/proc` and `/sys` bind mounts, zero `scaling_governor` writes, manual Toybox-safe `losetup` loop attachment, and `LD_PRELOAD` isolation on every `sudo`/`chroot` boundary.
+
+## Quick Start
+Run the interactive orchestrator as a normal Termux user (not `tsu`):
+```bash
+git clone https://github.com/SEASONINREVERSES/charch-adreno.git
+cd charch-adreno
+./install.sh
+```
 
 ## Scripts (Baseline)
-1. `scripts/1.sh` — Combined Termux host prep + Arch ARM deploy + KDE Plasma bootstrap (run as normal Termux user).
-2. `scripts/2_ignite.sh` — Master ignition switch (run as normal Termux user).
-3. `scripts/3_arch_root.sh` — Direct Ring-0 root shell into chroot (run as normal Termux user in a second tab).
-4. `scripts/4_gpu.sh` — KGSL Turnip installer from `lfdevs/mesa-for-android-container`.
-5. `scripts/5_aur.sh` — `fakeroot-tcp` + `yay-bin` + `pamac-aur` bootstrap.
+1. `scripts/1.sh` — Combined Termux host prep + Arch ARM deploy + KDE Plasma 6 X11 bootstrap (run as normal Termux user).
+2. `scripts/2_ignite.sh` — Master ignition switch with X0 socket polling and Turnip+Zink -> `llvmpipe` probe (run as normal Termux user).
+3. `scripts/3_arch_root.sh` — Direct Ring-0 root shell and command handoff into chroot (run as normal Termux user in a second tab).
+4. `scripts/4_gpu.sh` — KGSL Turnip installer from `lfdevs/mesa-for-android-container` with `/dev/kgsl-3d0` guard and LLVM `ldd` ABI check.
+5. `scripts/5_aur.sh` — `fakeroot-tcp` (OpenWrt mirror patched) + `yay-bin` + `pamac-aur` bootstrap with `trap`-guaranteed `makepkg` restoration.
 
 ## Operational Add-ons (FluxLinux-Inspired)
-6. `scripts/6_stop.sh` — Clean teardown: kills Plasma 6/D-Bus/X11/PulseAudio, unmounts chroot, and detaches loop devices to reclaim RAM.
-7. `scripts/7_flux_tools.sh` — Installs `/usr/local/bin/gpu-launch` (per-app Turnip+Zink launcher) and `/usr/local/bin/chroot-app` (`--no-sandbox` wrapper for Chromium/VS Code). Pass `--kwin-no-compositing` to write `Enabled=false` to `kwinrc`.
+6. `scripts/6_stop.sh` — Clean teardown: stops host X11/PulseAudio, kills only chroot-scoped processes via `/proc/*/root`, unmounts chroot in reverse order, and detaches loop devices (Toybox-safe `losetup` fallback) to reclaim RAM.
+7. `scripts/7_flux_tools.sh` — Installs `/usr/local/bin/gpu-launch` (per-app Turnip+Zink launcher) and `/usr/local/bin/chroot-app` (`--no-sandbox` wrapper for Chromium/VS Code). Pass `--kwin-no-compositing` to idempotently set `Enabled=false` strictly inside `[Compositing]` in `kwinrc`.
+
+## Automated CI Testing (GitHub Actions)
+Every commit push and pull request runs `.github/workflows/ci.yml` on `ubuntu-latest` across three verification gates:
+1. **Gate 1 (`tests/test_static.sh`):** Executable bits, LF endings, Termux shebangs, `bash -n` on all scripts and extracted embedded heredocs, `shellcheck -x -S warning`, README sync, and S23 Ultra architectural invariant checks.
+2. **Gate 2 (`tests/test_behavioral.sh`):** Isolated mock-`PATH` behavioral & regression harness verifying root guards, CLI option handling, `install.sh` `pipefail` propagation, `2_ignite.sh` X0 timeout abort, `6_stop.sh` reverse unmount + Toybox `losetup` fallback, and `7_flux_tools.sh` section-aware idempotent `kwinrc` updates.
+3. **Gate 3 (`tests/test_chroot_smoke.sh`):** Live Linux ext4 loopback creation, manual `losetup`, read-only `/proc` & `/sys` bind mount enforcement, and `6_stop.sh` teardown verification.
