@@ -57,7 +57,10 @@ if [ "$SKIP_TERMUX_PKG" -ne 1 ] && command -v pkg >/dev/null 2>&1; then
     echo "[*] Updating Termux host packages and installing required dependencies..."
     pkg update -y
     pkg install -y x11-repo root-repo
-    pkg install -y tsu sudo pulseaudio termux-x11-nightly libarchive curl wget e2fsprogs util-linux coreutils
+    if ! command -v sudo >/dev/null 2>&1; then
+        pkg install -y tsu
+    fi
+    pkg install -y pulseaudio termux-x11-nightly libarchive curl wget e2fsprogs util-linux coreutils
 fi
 
 for dep in sudo curl bsdtar; do
