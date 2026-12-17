@@ -61,6 +61,7 @@ REQUIRED_SCRIPTS=(
     "5_aur.sh"
     "6_stop.sh"
     "7_flux_tools.sh"
+    "setup_all.sh"
 )
 
 for s in "${REQUIRED_SCRIPTS[@]}"; do

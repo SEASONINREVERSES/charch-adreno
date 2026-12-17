@@ -10,12 +10,13 @@ Bare-metal Arch Linux ARM + KDE Plasma 6 chroot stack for Samsung Galaxy S23 Ult
 * **KernelSU & RKP Safety:** Read-only `/proc` and `/sys` bind mounts, zero `scaling_governor` writes, manual Toybox-safe `losetup` loop attachment, and `LD_PRELOAD` isolation on every `sudo`/`chroot` boundary.
 
 ## Quick Start
-Run the interactive orchestrator as a normal Termux user (not `tsu`):
+Run the unified all-in-one setup script (`scripts/setup_all.sh`) as a normal Termux user (not `tsu`) to deploy Stage 1 (Arch ARM + KDE Plasma 6) and interactively choose whether to install the optional packages from Stage 4 (KGSL Turnip), Stage 5 (AUR: `fakeroot-tcp`, `yay-bin`, `pamac-aur`), and Stage 7 (`gpu-launch`, `chroot-app`, optional KWin compositing fix) in a single chroot session:
 ```bash
 git clone https://github.com/SEASONINREVERSES/charch-adreno.git
 cd charch-adreno
-./install.sh
+./scripts/setup_all.sh
 ```
+Or run `./install.sh` to stage all individual scripts into `$HOME` and run them modularly.
 
 ## Scripts (Baseline)
 1. `scripts/1.sh` — Combined Termux host prep + Arch ARM deploy + KDE Plasma 6 X11 bootstrap (run as normal Termux user).
