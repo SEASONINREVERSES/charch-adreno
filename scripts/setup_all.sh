@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# ARCHITECTURE CONTEXT: Unified all-in-one setup script combining 1.sh (base Arch ARM + KDE Plasma 6),
+# ARCHITECTURE CONTEXT: Unified all-in-one setup script combining 1.sh (base Arch ARM + selectable DE),
 # 4_gpu.sh (KGSL Turnip Vulkan), 5_aur.sh (fakeroot-tcp + yay-bin + pamac-aur), and
 # 7_flux_tools.sh (gpu-launch + chroot-app + optional section-aware KWin compositing toggle).
 # Target: Samsung Galaxy S23 Ultra (Snapdragon 8 Gen 2, Adreno 740, KernelSU, Enforcing SELinux)
@@ -23,6 +23,8 @@ KGSL_DEV="${KGSL_DEV:-/dev/kgsl-3d0}"
 MESA_REPO="${MESA_REPO:-lfdevs/mesa-for-android-container}"
 
 NONINTERACTIVE="${CHARCH_NONINTERACTIVE:-0}"
+DESKTOP_ENV="${DESKTOP_ENV:-plasma}"
+DESKTOP_EXPLICIT=0
 INSTALL_GPU="${INSTALL_GPU:-0}"
 FORCE_GPU="${FORCE_GPU:-0}"
 INSTALL_AUR="${INSTALL_AUR:-0}"
@@ -35,13 +37,22 @@ usage() {
 Usage: setup_all.sh [options]
 
 Unified all-in-one setup combining scripts 1, 4, 5, and 7:
-  - Always runs Stage 1 (Termux host prep + Arch ARM + KDE Plasma 6 X11 deploy)
-  - Prompts up front whether to also install optional packages from:
+  - Always runs Stage 1 (Termux host prep + Arch ARM + chosen Desktop Environment)
+  - Prompts up front for Desktop Environment and whether to install optional packages from:
       * Stage 4: KGSL Turnip Vulkan driver (vulkan-freedreno)
       * Stage 5: AUR toolchain (fakeroot-tcp, yay-bin, optional pamac-aur)
       * Stage 7: Flux wrappers (gpu-launch, chroot-app, optional kwinrc fix)
 
+Supported Desktop Environments (--desktop):
+  plasma   KDE Plasma 6 X11 (Full featured — default)
+  xfce     XFCE 4           (Lite, fast, rock-solid Termux:X11 compatibility)
+  mate     MATE             (Lite classic GTK desktop)
+  lxqt     LXQt + Openbox   (Max compatibility, lightweight Qt)
+  lxde     LXDE + Openbox   (Ultra-lite, max compatibility GTK)
+  openbox  Openbox + tint2  (Minimal WM, lowest RAM footprint)
+
 Options:
+  --desktop NAME           Choose desktop (plasma|xfce|mate|lxqt|lxde|openbox)
   --size-gb N              Ext4 image size in GB (default: 16)
   --non-interactive        Skip prompts and use CLI flags / env defaults
   --with-gpu               Enable Stage 4 (KGSL Turnip Vulkan)
@@ -50,13 +61,29 @@ Options:
   --skip-pamac             Skip pamac-aur when Stage 5 is enabled
   --with-flux              Enable Stage 7 (gpu-launch + chroot-app)
   --no-flux                Disable Stage 7
-  --kwin-no-compositing    Disable KWin OpenGL compositing in kwinrc (Stage 7)
+  --kwin-no-compositing    Disable KWin OpenGL compositing in kwinrc (Stage 7, Plasma)
   -h, --help               Show this help message
 EOF
 }
 
+validate_desktop() {
+    case "$1" in
+        plasma|xfce|mate|lxqt|lxde|openbox) return 0 ;;
+        *)
+            echo "[!] Invalid desktop environment: $1 (choose: plasma, xfce, mate, lxqt, lxde, openbox)" >&2
+            exit 2
+            ;;
+    esac
+}
+
 while [ $# -gt 0 ]; do
     case "$1" in
+        --desktop)
+            [ $# -ge 2 ] || { echo "[!] --desktop requires a desktop name" >&2; exit 2; }
+            DESKTOP_ENV="$2"
+            DESKTOP_EXPLICIT=1
+            shift 2
+            ;;
         --size-gb)
             [ $# -ge 2 ] || { echo "[!] --size-gb requires an integer argument" >&2; exit 2; }
             IMAGE_SIZE_GB="$2"
@@ -108,6 +135,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+validate_desktop "$DESKTOP_ENV"
+
 case "$IMAGE_SIZE_GB" in
     ''|*[!0-9]*)
         echo "[!] Invalid IMAGE_SIZE_GB: $IMAGE_SIZE_GB" >&2
@@ -130,8 +159,33 @@ ask_yn() {
 if [ "$NONINTERACTIVE" -ne 1 ]; then
     echo ""
     echo "=== charch-adreno Unified Setup (Stages 1 + 4 + 5 + 7) ==="
-    echo "Base Stage 1 (Termux prep + Arch Linux ARM + KDE Plasma 6 X11) will run automatically."
+    echo "Base Stage 1 (Termux prep + Arch Linux ARM + Desktop Environment) will run automatically."
     echo ""
+
+    if [ "$DESKTOP_EXPLICIT" -ne 1 ]; then
+        echo "Choose a Desktop Environment:"
+        echo "  1) KDE Plasma 6 (Full featured — default)"
+        echo "  2) XFCE 4       (Lite, fast, rock-solid Termux:X11 compatibility)"
+        echo "  3) MATE         (Lite classic GTK desktop)"
+        echo "  4) LXQt         (Max compatibility, lightweight Qt + Openbox)"
+        echo "  5) LXDE         (Ultra-lite, max compatibility GTK + Openbox)"
+        echo "  6) Openbox      (Minimal window manager + tint2, lowest RAM)"
+        DE_CHOICE=""
+        read -r -p "Select desktop [1-6, default 1]: " DE_CHOICE || DE_CHOICE=""
+        case "${DE_CHOICE:-1}" in
+            1|plasma|kde) DESKTOP_ENV="plasma" ;;
+            2|xfce|xfce4) DESKTOP_ENV="xfce" ;;
+            3|mate)       DESKTOP_ENV="mate" ;;
+            4|lxqt)       DESKTOP_ENV="lxqt" ;;
+            5|lxde)       DESKTOP_ENV="lxde" ;;
+            6|openbox)    DESKTOP_ENV="openbox" ;;
+            *)
+                echo "[!] Invalid selection '$DE_CHOICE'; defaulting to plasma." >&2
+                DESKTOP_ENV="plasma"
+                ;;
+        esac
+        echo ""
+    fi
 
     if ask_yn "Install Stage 4 — Adreno 740 KGSL Turnip Vulkan driver (vulkan-freedreno; verifies LLVM ABI)? [y/N]: " "N"; then
         INSTALL_GPU=1
@@ -153,8 +207,12 @@ if [ "$NONINTERACTIVE" -ne 1 ]; then
 
     if ask_yn "Install Stage 7 — Flux per-app wrappers (gpu-launch & chroot-app)? [Y/n]: " "Y"; then
         INSTALL_FLUX=1
-        if ask_yn "   Also disable KWin OpenGL compositing in kwinrc (--kwin-no-compositing)? [y/N]: " "N"; then
-            ENABLE_KWIN_FIX=1
+        if [ "$DESKTOP_ENV" = "plasma" ]; then
+            if ask_yn "   Also disable KWin OpenGL compositing in kwinrc (--kwin-no-compositing)? [y/N]: " "N"; then
+                ENABLE_KWIN_FIX=1
+            else
+                ENABLE_KWIN_FIX=0
+            fi
         else
             ENABLE_KWIN_FIX=0
         fi
@@ -171,7 +229,7 @@ fi
 
 echo ""
 echo "[*] Selected Unified Setup Plan:"
-echo "    - Stage 1 (Base Arch ARM + KDE Plasma 6 X11): YES (${IMAGE_SIZE_GB}G at $IMAGE_FILE)"
+echo "    - Stage 1 (Base Arch ARM + Desktop):          YES (desktop: $DESKTOP_ENV, ${IMAGE_SIZE_GB}G at $IMAGE_FILE)"
 echo "    - Stage 4 (KGSL Turnip Vulkan driver):        $([ "$INSTALL_GPU" -eq 1 ] && echo "YES" || echo "NO")"
 echo "    - Stage 5 (AUR: fakeroot-tcp + yay-bin):      $([ "$INSTALL_AUR" -eq 1 ] && echo "YES (pamac-aur: $([ "$INSTALL_PAMAC" -eq 1 ] && echo "YES" || echo "NO"))" || echo "NO")"
 echo "    - Stage 7 (Flux gpu-launch + chroot-app):     $([ "$INSTALL_FLUX" -eq 1 ] && echo "YES (kwin-no-compositing: $([ "$ENABLE_KWIN_FIX" -eq 1 ] && echo "YES" || echo "NO"))" || echo "NO")"
@@ -227,6 +285,7 @@ sudo env -u LD_PRELOAD \
     ARCH_USER="$ARCH_USER" \
     TERMUX_GID="$TERMUX_GID" \
     MESA_REPO="$MESA_REPO" \
+    DESKTOP_ENV="$DESKTOP_ENV" \
     INSTALL_GPU="$INSTALL_GPU" \
     INSTALL_AUR="$INSTALL_AUR" \
     INSTALL_PAMAC="$INSTALL_PAMAC" \
@@ -295,6 +354,7 @@ env -i \
     ARCH_USER="$ARCH_USER" \
     TERMUX_GID="$TERMUX_GID" \
     MESA_REPO="$MESA_REPO" \
+    DESKTOP_ENV="$DESKTOP_ENV" \
     INSTALL_GPU="$INSTALL_GPU" \
     INSTALL_AUR="$INSTALL_AUR" \
     INSTALL_PAMAC="$INSTALL_PAMAC" \
@@ -303,8 +363,8 @@ env -i \
     chroot "$CHROOT_MNT" /bin/bash -s << 'CHROOT_EOF'
 set -euo pipefail
 
-# --- Stage 1: Base Arch Linux ARM + Android GIDs + KDE Plasma 6 X11 ---
-echo "[*] Stage 1: Configuring Android GIDs, keyring, user ($ARCH_USER), and KDE Plasma 6 X11..."
+# --- Stage 1: Base Arch Linux ARM + Android GIDs + Chosen Desktop Environment ---
+echo "[*] Stage 1: Configuring Android GIDs, keyring, user ($ARCH_USER), and desktop ($DESKTOP_ENV)..."
 groupadd -g 3003 -o aid_inet 2>/dev/null || true
 groupadd -g 3004 -o aid_net_raw 2>/dev/null || true
 groupadd -g 9997 -o aid_everybody 2>/dev/null || true
@@ -318,13 +378,47 @@ if [ -n "${TERMUX_GID:-}" ]; then
     usermod -aG termuxgroup root 2>/dev/null || true
 fi
 
+case "${DESKTOP_ENV:-plasma}" in
+    plasma)
+        DE_PKGS=(plasma-desktop plasma-x11-session konsole dolphin kscreen)
+        DESKTOP_CMD="startplasma-x11"
+        ;;
+    xfce)
+        DE_PKGS=(xfce4 xfce4-goodies)
+        DESKTOP_CMD="startxfce4"
+        ;;
+    mate)
+        DE_PKGS=(mate mate-extra)
+        DESKTOP_CMD="mate-session"
+        ;;
+    lxqt)
+        DE_PKGS=(lxqt openbox breeze-icons xdg-utils)
+        DESKTOP_CMD="startlxqt"
+        ;;
+    lxde)
+        DE_PKGS=(lxde-common openbox pcmanfm lxpanel lxsession lxterminal lxappearance-gtk3)
+        DESKTOP_CMD="startlxde"
+        ;;
+    openbox)
+        DE_PKGS=(openbox obconf tint2 xterm pcmanfm)
+        DESKTOP_CMD="openbox-session"
+        ;;
+    *)
+        echo "[!] Unsupported DESKTOP_ENV: ${DESKTOP_ENV:-}" >&2
+        exit 2
+        ;;
+esac
+
 pacman-key --init
 pacman-key --populate archlinuxarm
 pacman -Syu --noconfirm --needed \
     base-devel sudo git curl wget vim dbus \
     xorg-server xorg-xinit xorg-xrandr mesa mesa-utils vulkan-tools \
-    plasma-desktop plasma-x11-session konsole dolphin kscreen \
-    pipewire-pulse pulseaudio-alsa ttf-dejavu noto-fonts
+    pipewire-pulse pulseaudio-alsa ttf-dejavu noto-fonts \
+    "${DE_PKGS[@]}"
+
+printf 'DESKTOP_ENV=%s\nDESKTOP_CMD=%s\n' "$DESKTOP_ENV" "$DESKTOP_CMD" > /etc/charch-desktop
+chmod 0644 /etc/charch-desktop
 
 if ! id "$ARCH_USER" >/dev/null 2>&1; then
     useradd -m -s /bin/bash "$ARCH_USER"
@@ -340,7 +434,7 @@ chmod 0440 "/etc/sudoers.d/90-$ARCH_USER"
 
 mkdir -p /run/dbus
 dbus-uuidgen --ensure=/etc/machine-id
-echo "[+] Stage 1 complete."
+echo "[+] Stage 1 complete ($DESKTOP_ENV -> $DESKTOP_CMD)."
 
 # --- Stage 4 (Optional): KGSL Turnip Vulkan Driver ---
 if [ "${INSTALL_GPU:-0}" -eq 1 ]; then
@@ -531,4 +625,4 @@ fi
 CHROOT_EOF
 ROOT_EOF
 
-echo -e "\e[1;32m[+] Unified charch-adreno setup complete at $IMAGE_FILE.\e[0m"
+echo -e "\e[1;32m[+] Unified charch-adreno setup ($DESKTOP_ENV) complete at $IMAGE_FILE.\e[0m"

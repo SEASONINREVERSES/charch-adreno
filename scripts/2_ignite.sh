@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# ARCHITECTURE CONTEXT: Master ignition switch for Arch ARM + KDE Plasma 6 X11 on S23 Ultra
+# ARCHITECTURE CONTEXT: Master ignition switch for Arch ARM + selectable X11 Desktop on S23 Ultra
 # Enforces Privilege Inversion, RO /proc & /sys, X0 socket polling, and Turnip+Zink -> llvmpipe fallback.
 set -euo pipefail
 
@@ -17,19 +17,28 @@ X11_DISPLAY="${X11_DISPLAY:-:0}"
 X11_SOCKET_DIR="${X11_SOCKET_DIR:-$TERMUX_PREFIX/tmp/.X11-unix}"
 X11_WAIT_SECONDS="${X11_WAIT_SECONDS:-15}"
 FORCE_SOFTWARE="${FORCE_SOFTWARE:-0}"
+DESKTOP_OVERRIDE="${DESKTOP_OVERRIDE:-}"
 
 usage() {
     cat << 'EOF'
-Usage: 2_ignite.sh [--software] [--help]
+Usage: 2_ignite.sh [--desktop NAME] [--software] [--help]
 
 Starts unprivileged PulseAudio TCP + Termux:X11, mounts the persistent Arch
 chroot with RO /proc & /sys, probes Turnip+Zink (falling back to llvmpipe),
-and launches KDE Plasma 6 X11.
+and launches the configured desktop from /etc/charch-desktop (default: plasma).
+
+Supported --desktop overrides:
+  plasma | xfce | mate | lxqt | lxde | openbox
 EOF
 }
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --desktop)
+            [ $# -ge 2 ] || { echo "[!] --desktop requires a desktop name" >&2; exit 2; }
+            DESKTOP_OVERRIDE="$2"
+            shift 2
+            ;;
         --software)
             FORCE_SOFTWARE=1
             shift
@@ -45,6 +54,16 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+if [ -n "$DESKTOP_OVERRIDE" ]; then
+    case "$DESKTOP_OVERRIDE" in
+        plasma|xfce|mate|lxqt|lxde|openbox) ;;
+        *)
+            echo "[!] Invalid --desktop value: $DESKTOP_OVERRIDE (choose: plasma, xfce, mate, lxqt, lxde, openbox)" >&2
+            exit 2
+            ;;
+    esac
+fi
 
 for dep in sudo pulseaudio termux-x11; do
     if ! command -v "$dep" >/dev/null 2>&1; then
@@ -83,7 +102,7 @@ while [ ! -S "$X11_SOCKET_DIR/X0" ] && [ ! -e "$X11_SOCKET_DIR/X0" ]; do
 done
 echo "[+] X0 socket ready."
 
-echo "[*] Mounting chroot (RO /proc & /sys) and launching KDE Plasma 6..."
+echo "[*] Mounting chroot (RO /proc & /sys) and launching desktop session..."
 sudo env -u LD_PRELOAD \
     TERMUX_PREFIX="$TERMUX_PREFIX" \
     CHROOT_MNT="$CHROOT_MNT" \
@@ -92,6 +111,7 @@ sudo env -u LD_PRELOAD \
     X11_DISPLAY="$X11_DISPLAY" \
     ARCH_USER="$ARCH_USER" \
     FORCE_SOFTWARE="$FORCE_SOFTWARE" \
+    DESKTOP_OVERRIDE="$DESKTOP_OVERRIDE" \
     bash -s << 'ROOT_EOF'
 set -euo pipefail
 export PATH="${TERMUX_PREFIX}/bin:${PATH:-}:/system/bin:/system/xbin:/usr/sbin:/sbin:/usr/bin:/bin"
@@ -128,6 +148,7 @@ env -i \
     PULSE_SERVER=tcp:127.0.0.1:4713 \
     ARCH_USER="$ARCH_USER" \
     FORCE_SOFTWARE="$FORCE_SOFTWARE" \
+    DESKTOP_OVERRIDE="$DESKTOP_OVERRIDE" \
     chroot "$CHROOT_MNT" /bin/bash -s << 'CHROOT_EOF'
 set -euo pipefail
 
@@ -136,6 +157,27 @@ if [ ! -S /run/dbus/system_bus_socket ]; then
     rm -f /run/dbus/pid
     dbus-daemon --system --fork 2>/dev/null || true
 fi
+
+DESKTOP_ENV="plasma"
+DESKTOP_CMD="startplasma-x11"
+if [ -f /etc/charch-desktop ]; then
+    # shellcheck disable=SC1091
+    . /etc/charch-desktop
+fi
+
+if [ -n "${DESKTOP_OVERRIDE:-}" ]; then
+    DESKTOP_ENV="$DESKTOP_OVERRIDE"
+    case "$DESKTOP_ENV" in
+        plasma)  DESKTOP_CMD="startplasma-x11" ;;
+        xfce)    DESKTOP_CMD="startxfce4" ;;
+        mate)    DESKTOP_CMD="mate-session" ;;
+        lxqt)    DESKTOP_CMD="startlxqt" ;;
+        lxde)    DESKTOP_CMD="startlxde" ;;
+        openbox) DESKTOP_CMD="openbox-session" ;;
+    esac
+fi
+
+echo "[*] Launching desktop environment: $DESKTOP_ENV ($DESKTOP_CMD)"
 
 su - "$ARCH_USER" -c '
 set -euo pipefail
@@ -169,7 +211,7 @@ else
     export QT_QUICK_BACKEND=software
 fi
 
-exec dbus-launch --exit-with-session startplasma-x11
+exec dbus-launch --exit-with-session "'"$DESKTOP_CMD"'"
 '
 CHROOT_EOF
 ROOT_EOF

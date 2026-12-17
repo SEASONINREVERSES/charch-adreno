@@ -414,7 +414,23 @@ else
     fail "7_flux_tools.sh handoff failed"
 fi
 
-# Test 11: scripts/setup_all.sh (unified 1 + 4 + 5 + 7) KGSL guard & interactive prompts
+# Test 11: scripts/setup_all.sh (unified 1 + 4 + 5 + 7 + desktop picker) & 2_ignite.sh --desktop
+rc=0
+PATH="$MOCK_BIN:$PATH" MOCK_UID=10234 bash "$REPO_ROOT/scripts/setup_all.sh" --desktop invalid-de >/dev/null 2>&1 || rc=$?
+if [ "$rc" -eq 2 ]; then
+    pass "setup_all.sh rejected invalid --desktop with exit 2"
+else
+    fail "setup_all.sh did not reject invalid --desktop (rc=$rc)"
+fi
+
+rc=0
+PATH="$MOCK_BIN:$PATH" MOCK_UID=10234 bash "$REPO_ROOT/scripts/2_ignite.sh" --desktop invalid-de >/dev/null 2>&1 || rc=$?
+if [ "$rc" -eq 2 ]; then
+    pass "2_ignite.sh rejected invalid --desktop with exit 2"
+else
+    fail "2_ignite.sh did not reject invalid --desktop (rc=$rc)"
+fi
+
 rc=0
 PATH="$MOCK_BIN:$PATH" MOCK_UID=10234 KGSL_DEV="$TMP_WORK/nonexistent-kgsl" \
     bash "$REPO_ROOT/scripts/setup_all.sh" --non-interactive --with-gpu >/dev/null 2>&1 || rc=$?
@@ -424,7 +440,7 @@ else
     fail "setup_all.sh did not abort on missing KGSL device"
 fi
 
-# Interactive prompt test: GPU=y, AUR=y, pamac=n, Flux=y, KWin=y
+# Interactive prompt test 1: Desktop=1 (plasma), GPU=y, AUR=y, pamac=n, Flux=y, KWin=y
 LOG_SETUP_ALL="$LOG_DIR/setup_all.log"
 : > "$LOG_SETUP_ALL"
 FAKE_TARBALL="$TMP_WORK/ArchLinuxARM-aarch64-latest.tar.gz"
@@ -436,39 +452,53 @@ exit 0
 EOF
 chmod +x "$FAKE_CHROOT_BASE/arch-fs/bin/bash"
 
-SETUP_OUT="$(printf 'y\ny\nn\ny\ny\n' | \
+SETUP_OUT="$(printf '1\ny\ny\nn\ny\ny\n' | \
     PATH="$MOCK_BIN:$PATH" MOCK_UID=10234 MOCK_LOG="$LOG_SETUP_ALL" MOCK_SUDO_EXEC=1 MOCK_MOUNTED=0 \
     TERMUX_PREFIX="$FAKE_PREFIX" CHROOT_BASE="$FAKE_CHROOT_BASE" \
     TARBALL_PATH="$FAKE_TARBALL" SKIP_TERMUX_PKG=1 KGSL_DEV="$TMP_WORK/nonexistent-kgsl" \
     bash "$REPO_ROOT/scripts/setup_all.sh" --force-gpu 2>&1)"
 
-if printf '%s' "$SETUP_OUT" | grep -q 'Stage 4 (KGSL Turnip Vulkan driver):.*YES' && \
+if printf '%s' "$SETUP_OUT" | grep -q 'desktop: plasma' && \
+   printf '%s' "$SETUP_OUT" | grep -q 'Stage 4 (KGSL Turnip Vulkan driver):.*YES' && \
    printf '%s' "$SETUP_OUT" | grep -q 'Stage 5 (AUR: fakeroot-tcp + yay-bin):.*YES (pamac-aur: NO)' && \
    printf '%s' "$SETUP_OUT" | grep -q 'Stage 7 (Flux gpu-launch + chroot-app):.*YES (kwin-no-compositing: YES)' && \
    grep -q '^mount -o bind,ro /proc ' "$LOG_SETUP_ALL" && \
    grep -q '^mount -o bind,ro /sys ' "$LOG_SETUP_ALL" && \
-   grep -q 'INSTALL_GPU=1 INSTALL_AUR=1 INSTALL_PAMAC=0 INSTALL_FLUX=1 ENABLE_KWIN_FIX=1 chroot ' "$LOG_SETUP_ALL"; then
-    pass "setup_all.sh interactive prompts (GPU=Y, AUR=Y/no-pamac, Flux=Y/KWin=Y) & RO mounts verified"
+   grep -q 'DESKTOP_ENV=plasma INSTALL_GPU=1 INSTALL_AUR=1 INSTALL_PAMAC=0 INSTALL_FLUX=1 ENABLE_KWIN_FIX=1 chroot ' "$LOG_SETUP_ALL"; then
+    pass "setup_all.sh interactive prompts (Plasma, GPU=Y, AUR=Y/no-pamac, Flux=Y/KWin=Y) verified"
 else
     fail "setup_all.sh interactive prompt flow check failed"
 fi
 
-# Interactive defaults test (Enter on every prompt -> GPU=N, AUR=N, Flux=Y, KWin=N)
-LOG_SETUP_DEF="$LOG_DIR/setup_all_def.log"
-: > "$LOG_SETUP_DEF"
-SETUP_DEF_OUT="$(printf '\n\n\n\n' | \
-    PATH="$MOCK_BIN:$PATH" MOCK_UID=10234 MOCK_LOG="$LOG_SETUP_DEF" MOCK_SUDO_EXEC=1 MOCK_MOUNTED=0 \
+# Interactive prompt test 2: Desktop=4 (lxqt max-compat), GPU=n, AUR=n, Flux=y (no KWin prompt for non-plasma)
+LOG_SETUP_LXQT="$LOG_DIR/setup_all_lxqt.log"
+: > "$LOG_SETUP_LXQT"
+SETUP_LXQT_OUT="$(printf '4\nn\nn\ny\n' | \
+    PATH="$MOCK_BIN:$PATH" MOCK_UID=10234 MOCK_LOG="$LOG_SETUP_LXQT" MOCK_SUDO_EXEC=1 MOCK_MOUNTED=0 \
     TERMUX_PREFIX="$FAKE_PREFIX" CHROOT_BASE="$FAKE_CHROOT_BASE" \
     TARBALL_PATH="$FAKE_TARBALL" SKIP_TERMUX_PKG=1 \
     bash "$REPO_ROOT/scripts/setup_all.sh" 2>&1)"
 
-if printf '%s' "$SETUP_DEF_OUT" | grep -q 'Stage 4 (KGSL Turnip Vulkan driver):.*NO' && \
-   printf '%s' "$SETUP_DEF_OUT" | grep -q 'Stage 5 (AUR: fakeroot-tcp + yay-bin):.*NO' && \
-   printf '%s' "$SETUP_DEF_OUT" | grep -q 'Stage 7 (Flux gpu-launch + chroot-app):.*YES (kwin-no-compositing: NO)' && \
-   grep -q 'INSTALL_GPU=0 INSTALL_AUR=0 INSTALL_PAMAC=0 INSTALL_FLUX=1 ENABLE_KWIN_FIX=0 chroot ' "$LOG_SETUP_DEF"; then
-    pass "setup_all.sh interactive defaults (GPU=N, AUR=N, Flux=Y, KWin=N) verified"
+if printf '%s' "$SETUP_LXQT_OUT" | grep -q 'desktop: lxqt' && \
+   printf '%s' "$SETUP_LXQT_OUT" | grep -q 'Stage 7 (Flux gpu-launch + chroot-app):.*YES (kwin-no-compositing: NO)' && \
+   grep -q 'DESKTOP_ENV=lxqt INSTALL_GPU=0 INSTALL_AUR=0 INSTALL_PAMAC=0 INSTALL_FLUX=1 ENABLE_KWIN_FIX=0 chroot ' "$LOG_SETUP_LXQT"; then
+    pass "setup_all.sh interactive LXQt selection verified (skips KWin prompt cleanly)"
 else
-    fail "setup_all.sh interactive defaults check failed"
+    fail "setup_all.sh interactive LXQt selection check failed"
+fi
+
+# Test 2_ignite.sh --desktop xfce override propagation
+LOG_IGNITE_XFCE="$LOG_DIR/ignite_xfce.log"
+: > "$LOG_IGNITE_XFCE"
+rm -f "$FAKE_PREFIX/tmp/.X11-unix/X0"
+if PATH="$MOCK_BIN:$PATH" MOCK_UID=10234 MOCK_LOG="$LOG_IGNITE_XFCE" MOCK_CREATE_X0=1 MOCK_SUDO_EXEC=1 MOCK_MOUNTED=0 \
+    TERMUX_PREFIX="$FAKE_PREFIX" CHROOT_BASE="$FAKE_CHROOT_BASE" \
+    X11_SOCKET_DIR="$FAKE_PREFIX/tmp/.X11-unix" X11_WAIT_SECONDS=3 \
+    bash "$REPO_ROOT/scripts/2_ignite.sh" --desktop xfce >/dev/null 2>&1 && \
+   grep -q 'DESKTOP_OVERRIDE=xfce chroot ' "$LOG_IGNITE_XFCE"; then
+    pass "2_ignite.sh --desktop xfce override propagated to chroot"
+else
+    fail "2_ignite.sh --desktop xfce override check failed"
 fi
 
 echo "=== Gate 2 Summary: PASS=$PASS FAIL=$FAIL ==="

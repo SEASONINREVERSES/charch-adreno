@@ -18,6 +18,15 @@ cd charch-adreno
 ```
 Or run `./install.sh` to stage all individual scripts into `$HOME` and run them modularly.
 
+## Supported Desktop Environments (`scripts/setup_all.sh` & `scripts/2_ignite.sh`)
+`scripts/setup_all.sh` lets you choose a desktop environment interactively (or via `--desktop <name>`), saves the selection to `/etc/charch-desktop`, and `scripts/2_ignite.sh` automatically launches it:
+* **`plasma`** (KDE Plasma 6 X11) — Full-featured default (`startplasma-x11`).
+* **`xfce`** (XFCE 4) — Lite, fast, rock-solid Termux:X11 compatibility (`startxfce4`).
+* **`mate`** (MATE) — Lite classic GTK desktop (`mate-session`).
+* **`lxqt`** (LXQt + Openbox) — Max compatibility, lightweight Qt desktop (`startlxqt`).
+* **`lxde`** (LXDE + Openbox) — Ultra-lite, max compatibility GTK desktop (`startlxde`).
+* **`openbox`** (Openbox + `tint2`) — Minimal window manager with lowest RAM footprint (`openbox-session`).
+
 ## Scripts (Baseline)
 1. `scripts/1.sh` — Combined Termux host prep + Arch ARM deploy + KDE Plasma 6 X11 bootstrap (run as normal Termux user).
 2. `scripts/2_ignite.sh` — Master ignition switch with X0 socket polling and Turnip+Zink -> `llvmpipe` probe (run as normal Termux user).
