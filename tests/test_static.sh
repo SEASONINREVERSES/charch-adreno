@@ -27,6 +27,7 @@ TARGET_SCRIPTS=(
     "scripts/5_aur.sh"
     "scripts/6_stop.sh"
     "scripts/7_flux_tools.sh"
+    "scripts/setup_all.sh"
 )
 
 TEST_SCRIPTS=(
@@ -87,6 +88,7 @@ files = [
     "scripts/5_aur.sh",
     "scripts/6_stop.sh",
     "scripts/7_flux_tools.sh",
+    "scripts/setup_all.sh",
 ]
 markers = {"ROOT_EOF", "CHROOT_EOF", "INNER", "GPULAUNCH", "NOSANDBOX"}
 checked = 0
@@ -143,7 +145,7 @@ else
 fi
 
 # 4. README.md script sync check
-for s in scripts/1.sh scripts/2_ignite.sh scripts/3_arch_root.sh scripts/4_gpu.sh scripts/5_aur.sh scripts/6_stop.sh scripts/7_flux_tools.sh; do
+for s in scripts/1.sh scripts/2_ignite.sh scripts/3_arch_root.sh scripts/4_gpu.sh scripts/5_aur.sh scripts/6_stop.sh scripts/7_flux_tools.sh scripts/setup_all.sh; do
     if grep -q "$s" README.md; then
         pass "README.md documents $s"
     else
@@ -176,7 +178,7 @@ else
     fail "REGRESSION: install.sh missing set -euo pipefail"
 fi
 
-if grep -q 'sed -i "/\^Enabled=/d"' scripts/7_flux_tools.sh; then
+if grep -q 'sed -i "/\^Enabled=/d"' scripts/7_flux_tools.sh scripts/setup_all.sh; then
     fail "REGRESSION: destructive global sed /Enabled=/d found in 7_flux_tools.sh"
 else
     pass "Invariant: 7_flux_tools.sh uses section-aware kwinrc update"
@@ -188,7 +190,7 @@ else
     pass "Invariant: 6_stop.sh uses chroot-scoped /proc/*/root process termination"
 fi
 
-for f in scripts/1.sh scripts/2_ignite.sh scripts/3_arch_root.sh scripts/6_stop.sh; do
+for f in scripts/1.sh scripts/2_ignite.sh scripts/3_arch_root.sh scripts/6_stop.sh scripts/setup_all.sh; do
     if grep -q 'sudo env -u LD_PRELOAD' "$f"; then
         pass "Invariant: LD_PRELOAD cleared on sudo boundary in $f"
     else
@@ -196,7 +198,7 @@ for f in scripts/1.sh scripts/2_ignite.sh scripts/3_arch_root.sh scripts/6_stop.
     fi
 done
 
-for f in scripts/1.sh scripts/2_ignite.sh scripts/3_arch_root.sh; do
+for f in scripts/1.sh scripts/2_ignite.sh scripts/3_arch_root.sh scripts/setup_all.sh; do
     if grep -q 'mount -o bind,ro /proc' "$f" && grep -q 'mount -o bind,ro /sys' "$f"; then
         pass "Invariant: RO /proc and /sys bind mounts enforced in $f"
     else
