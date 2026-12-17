@@ -154,6 +154,12 @@ for s in scripts/1.sh scripts/2_ignite.sh scripts/3_arch_root.sh scripts/4_gpu.s
 done
 
 # 5. Architectural Invariants & Regression Guards (S23 Ultra KernelSU)
+if grep -rnE 'pkg[[:space:]]+install.*(\btsu\b.*\bsudo\b|\bsudo\b.*\btsu\b)' install.sh scripts/; then
+    fail "REGRESSION: pkg install combines conflicting Termux packages tsu and sudo"
+else
+    pass "Invariant: zero conflicting Termux tsu+sudo pkg installs"
+fi
+
 if grep -rn "scaling_governor" install.sh scripts/; then
     fail "REGRESSION: scaling_governor write found (Samsung RKP hard-reboot hazard)"
 else
