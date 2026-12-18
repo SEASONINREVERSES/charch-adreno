@@ -34,7 +34,7 @@ jobs:
           set -o pipefail
           bash "$PWD/tests/test_behavioral.sh" 2>&1 | tee ci_logs/gate2_behavioral.log
 
-      - name: Gate 3 — Real Linux ext4 Loopback, RO /proc & /sys, and 6_stop.sh Teardown Smoke Test
+      - name: Gate 3 — Real Linux ext4 Loopback, e2fsck, RO /sys & lib.sh Teardown Smoke Test
         id: gate3
         run: |
           set -o pipefail
@@ -44,13 +44,13 @@ jobs:
         if: always()
         run: |
           {
-            echo "## charch-adreno Script Verification Summary"
+            echo "## charch-adreno (Unified udm.sh) Verification Summary"
             echo ""
             echo "| Gate | Scope | Outcome |"
             echo "| :--- | :--- | :--- |"
-            echo "| Gate 1 | Static Analysis, Heredoc \`bash -n\`, ShellCheck & S23 Invariants | \`${{ steps.gate1.outcome }}\` |"
-            echo "| Gate 2 | Isolated Mock-PATH Behavioral & Regression Suite | \`${{ steps.gate2.outcome }}\` |"
-            echo "| Gate 3 | Live Linux ext4 Loopback + RO Bind + \`6_stop.sh\` Teardown | \`${{ steps.gate3.outcome }}\` |"
+            echo "| Gate 1 | Static Analysis, 8 Heredoc \`bash -n\`, ShellCheck & S23 Invariants | \`${{ steps.gate1.outcome }}\` |"
+            echo "| Gate 2 | Isolated Mock-PATH Behavioral & Launcher Suite | \`${{ steps.gate2.outcome }}\` |"
+            echo "| Gate 3 | Live Linux ext4 Loopback + \`e2fsck\` + \`udm_mount_all\`/\`udm_umount_all\` | \`${{ steps.gate3.outcome }}\` |"
             echo ""
             echo "### Commit Metadata"
             echo "- **Commit:** \`${GITHUB_SHA}\`"
