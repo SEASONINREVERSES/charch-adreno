@@ -44,6 +44,7 @@ Options:
   --aur / --no-aur       Enable or skip AUR bootstrap (fakeroot-tcp, yay, pamac-aur)
   --flux / --no-flux     Enable or skip Flux per-app wrappers (gpu-launch, chroot-app)
   --kwin-no-compositing  Disable KWin OpenGL compositing in kwinrc (Plasma)
+  --fresh                Unmount and recreate arch-s23.img cleanly from scratch
   --non-interactive      Skip interactive prompts and use flags/defaults
   -h, --help             Show this help message
 EOF
@@ -462,7 +463,7 @@ user_phase() {
 
   exec sudo env -u LD_PRELOAD \
     UDM_DIR="$UDM_DIR" UDM_BASE="$UDM_BASE_DEFAULT" TERMUX_PREFIX="$TERMUX_PREFIX" \
-    UDM_DE="$DE" UDM_GPU="$GPU" UDM_AUR="$AUR" UDM_FLUX="$FLUX" UDM_KWIN_FIX="$KWIN_FIX" \
+    UDM_DE="$DE" UDM_GPU="$GPU" UDM_AUR="$AUR" UDM_FLUX="$FLUX" UDM_KWIN_FIX="$KWIN_FIX" UDM_FRESH="$FRESH" \
     TERMUX_GID="$(id -g)" TERM="${TERM:-xterm}" \
     TURNIP_URL="${TURNIP_URL:-}" UDM_SKIP_MD5="${UDM_SKIP_MD5:-0}" \
     bash "$UDM_DIR/install.sh" --root
@@ -484,6 +485,11 @@ udm_pass() {
 
 stage_image() {
   mkdir -p "$UDM_BASE" "$CHROOT_MNT"
+  if [ "${UDM_FRESH:-0}" = "1" ] && [ -f "$IMAGE_FILE" ]; then
+    info "--fresh requested: unmounting and removing existing $IMAGE_FILE..."
+    udm_umount_all || die "Could not unmount existing image before --fresh reset. Close chroot shells and retry."
+    rm -f "$IMAGE_FILE" "$IMAGE_FILE.tmp"
+  fi
   if [ ! -f "$IMAGE_FILE" ]; then
     local FREE_KB
     FREE_KB=$(df -Pk "$UDM_BASE" | awk 'NR==2 {print $4}')
@@ -503,6 +509,9 @@ stage_extract() {
   local URL_FALLBACK=http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
   local URL="$URL_PRIMARY" MD5="" rc=0 f
   [ -f "$M/root/.udm-extracted" ] && { rm -f "$TARBALL"; return 0; }
+  if [ -d "$M/var/lib/pacman/local" ] && [ -n "$(ls -A "$M/var/lib/pacman/local" 2>/dev/null || true)" ]; then
+    die "Existing Arch rootfs detected in $IMAGE_FILE without .udm-extracted marker. Refusing overlay extraction (causes duplicate pacman DB entries). Re-run with './udm.sh --fresh' for a clean image."
+  fi
 
   MD5=$(curl -fsSL --retry 3 "$URL_PRIMARY.md5" 2>/dev/null | awk '{print $1}')
   if [ -z "$MD5" ]; then
@@ -939,6 +948,7 @@ FLUX=1
 FLUX_EXPLICIT=0
 KWIN_FIX=0
 KWIN_EXPLICIT=0
+FRESH=0
 NONINTERACTIVE="${UDM_NONINTERACTIVE:-0}"
 ROOT_PHASE=0
 
@@ -953,6 +963,7 @@ while [ $# -gt 0 ]; do
     --flux) FLUX=1; FLUX_EXPLICIT=1; shift ;;
     --no-flux) FLUX=0; FLUX_EXPLICIT=1; KWIN_FIX=0; shift ;;
     --kwin-no-compositing) FLUX=1; FLUX_EXPLICIT=1; KWIN_FIX=1; KWIN_EXPLICIT=1; shift ;;
+    --fresh) FRESH=1; shift ;;
     --non-interactive) NONINTERACTIVE=1; shift ;;
     --root) ROOT_PHASE=1; shift ;;
     -h|--help) usage; exit 0 ;;

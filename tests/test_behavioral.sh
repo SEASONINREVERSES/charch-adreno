@@ -282,5 +282,17 @@ else
     pass "Generated udm-start aborted cleanly when UID=0"
 fi
 
+# Test 10: --fresh flag propagates UDM_FRESH=1 to sudo --root handoff
+LOG_FRESH="$LOG_DIR/fresh.log"
+: > "$LOG_FRESH"
+if PATH="$MOCK_BIN:$PATH" MOCK_UID=10234 MOCK_LOG="$LOG_FRESH" HOME="$FAKE_HOME" \
+    TERMUX_PREFIX="$FAKE_PREFIX" UDM_BASE="$FAKE_BASE" UDM_SKIP_APT=1 \
+    bash "$REPO_ROOT/udm.sh" --de lxqt --fresh --non-interactive >/dev/null 2>&1 && \
+   grep -q 'UDM_DE=lxqt .* UDM_FRESH=1 ' "$LOG_FRESH"; then
+    pass "udm.sh --fresh flag propagated UDM_FRESH=1 to root phase"
+else
+    fail "udm.sh --fresh flag propagation failed"
+fi
+
 echo "=== Gate 2 Summary: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ]
