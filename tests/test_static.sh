@@ -168,6 +168,18 @@ else
     fail "REGRESSION: missing env -u LD_PRELOAD on sudo boundary"
 fi
 
+if grep -rn "mount --bind" udm.sh; then
+    fail "REGRESSION: GNU mount --bind found (use Toybox-safe mount -o bind)"
+else
+    pass "Invariant: Toybox-safe mount -o bind enforced"
+fi
+
+if grep -q 'mount -o rprivate none' udm.sh; then
+    pass "Invariant: Toybox 2-arg rprivate fallback present (avoids /etc/fstab error)"
+else
+    fail "REGRESSION: missing Toybox 2-arg rprivate fallback in udm.sh"
+fi
+
 if grep -q 'mount -o bind,ro /sys' udm.sh; then
     pass "Invariant: RO /sys bind mount fallback enforced"
 else

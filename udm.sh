@@ -167,18 +167,18 @@ udm_mount_pseudo() {
     mount -t sysfs -o ro sysfs "$M/sys" 2>/dev/null || mount -o bind,ro /sys "$M/sys" || return 1
   fi
   if ! is_mounted "$M/dev"; then
-    mount --bind /dev "$M/dev" || return 1
-    mount --make-rprivate "$M/dev" || { echo '[!] Cannot privatize /dev bind; stopping'; return 1; }
+    mount -o bind /dev "$M/dev" || return 1
+    mount --make-rprivate "$M/dev" 2>/dev/null       || mount -o rprivate none "$M/dev" 2>/dev/null       || mount -o private none "$M/dev" 2>/dev/null       || echo '[~] Toybox mount could not set rprivate on /dev bind (continuing)'
   fi
   # This bind still exposes host devices; chroot is not a security boundary.
   mkdir -p "$M/dev/pts" "$M/dev/shm" || return 1
-  is_mounted "$M/dev/pts" || mount --bind /dev/pts "$M/dev/pts" || return 1
+  is_mounted "$M/dev/pts" || mount -o bind /dev/pts "$M/dev/pts" || return 1
   is_mounted "$M/dev/shm" || mount -t tmpfs -o size=256M,mode=1777 tmpfs "$M/dev/shm" || return 1
   mkdir -p "$TX_TMP/.X11-unix" "$M/tmp/.X11-unix" || return 1
   tx_owner=$(stat -c '%u:%g' "$TX_TMP" 2>/dev/null || true)
   [ -n "$tx_owner" ] && chown "$tx_owner" "$TX_TMP/.X11-unix" 2>/dev/null || true
   chmod 1777 "$TX_TMP/.X11-unix" "$M/tmp/.X11-unix" || return 1
-  is_mounted "$M/tmp/.X11-unix" || mount --bind "$TX_TMP/.X11-unix" "$M/tmp/.X11-unix" || return 1
+  is_mounted "$M/tmp/.X11-unix" || mount -o bind "$TX_TMP/.X11-unix" "$M/tmp/.X11-unix" || return 1
   chmod 666 /dev/kgsl-3d0 2>/dev/null || true
 }
 
@@ -304,7 +304,7 @@ done
 [ "$OK" -eq 1 ] || { echo -e "\e[1;41m[!] X0 socket never appeared (is the Termux:X11 app installed?)\e[0m"; exit 1; }
 
 ROOTRUN udm_mount_all || { echo "[!] mount failed"; exit 1; }
-ROOTRUN '[ -e "$CHROOT_MNT/tmp/.X11-unix/X0" ] || { umount "$CHROOT_MNT/tmp/.X11-unix" 2>/dev/null || true; mount --bind "$TX_TMP/.X11-unix" "$CHROOT_MNT/tmp/.X11-unix"; }'
+ROOTRUN '[ -e "$CHROOT_MNT/tmp/.X11-unix/X0" ] || { umount "$CHROOT_MNT/tmp/.X11-unix" 2>/dev/null || true; mount -o bind "$TX_TMP/.X11-unix" "$CHROOT_MNT/tmp/.X11-unix"; }'
 ROOTRUN '[ -x "$CHROOT_MNT/usr/bin/dbus-run-session" ] && [ -x "$CHROOT_MNT/usr/bin/su" ] && [ -x "$CHROOT_MNT/usr/local/bin/udm-session" ]' \
   || { echo "[!] Chroot not fully installed - re-run udm.sh"; exit 1; }
 
